@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 import sys
 import urllib.request
 
@@ -84,10 +85,16 @@ def validate(rows) -> None:
             fail(f"{where}: population_est must be int or null")
         if rec["rank_num"] == 0 or rec["population_est"] == 0:
             fail(f"{where}: zero is not a valid unknown value — use null")
+        if not isinstance(rec["rank"], str):
+            fail(f"{where}: rank must be a string")
         if rec["rank_num"] is None and rec["rank"]:
             fail(f"{where}: rank says {rec['rank']!r} but rank_num is null")
         if rec["rank_num"] is not None and not rec["rank"]:
             fail(f"{where}: rank_num is set but rank is empty")
+        if rec["rank_num"] is not None:
+            m = re.search(r"\d+", rec["rank"])
+            if not m or int(m.group(0)) != rec["rank_num"]:
+                fail(f"{where}: rank {rec['rank']!r} disagrees with rank_num {rec['rank_num']}")
 
         # v2.1: every population figure must say where it came from, and the
         # source must agree with the shape of the data it describes.
@@ -115,8 +122,8 @@ def validate(rows) -> None:
                 fail(f"{where}: empty source but a population value is present")
 
     ranks = [r["rank_num"] for r in rows if r["rank_num"] is not None]
-    if len(ranks) != len(set(ranks)):
-        fail("duplicate rank_num values — the ranking is meant to be a permutation")
+    if sorted(ranks) != list(range(1, len(ranks) + 1)):
+        fail("rank_num values must be an exact 1..N permutation (no gaps, no duplicates)")
 
     if not any(len(r["surname"]) >= COMPOUND_MIN for r in rows):
         fail("no compound surnames found — the upstream extractor likely broke")
